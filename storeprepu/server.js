@@ -257,7 +257,10 @@ async function handleApi(req, res, url) {
     return sendJson(req, res, 200, { active: false });
   }
 
-  if (req.method === "POST" && url.pathname === "/api/razorpay/create-subscription") {
+  if (
+    req.method === "POST" &&
+    (url.pathname === "/api/razorpay/create-subscription" || url.pathname === "/api/create-subscription")
+  ) {
     const keyError = ensureKeysConfigured();
     if (keyError) {
       return sendJson(req, res, 500, { error: keyError });

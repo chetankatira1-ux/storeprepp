@@ -1017,7 +1017,11 @@ const CONFIG = {
 
 function resolveApiBase() {
   if (window.location.protocol === "file:") return "http://127.0.0.1:3001";
-  if (window.location.port && window.location.port !== "3001") return "http://127.0.0.1:3001";
+  const host = window.location.hostname;
+  const isLocal = host === "localhost" || host === "127.0.0.1";
+  if (isLocal && window.location.port && window.location.port !== "3001" && window.location.port !== "8788") {
+    return "http://127.0.0.1:3001";
+  }
   return "";
 }
 const API_BASE = resolveApiBase();
@@ -1277,7 +1281,9 @@ async function startRazorpayCheckout(event) {
     button.style.pointerEvents = "";
     const msg =
       error && /Failed to fetch/i.test(error.message || "")
-        ? "Cannot reach StorePrep backend at " + (API_BASE || window.location.origin) + ". Run `node server.js` in the project folder and try again."
+        ? API_BASE
+          ? "Cannot reach StorePrep backend at " + API_BASE + ". Run `node server.js` in the project folder and try again."
+          : "Cannot reach the payment API at " + window.location.origin + "/api/razorpay/create-subscription. Verify the Cloudflare Pages Functions are deployed."
         : error.message || "Checkout is unavailable right now.";
     showPayStatus("error", msg);
   }
