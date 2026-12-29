@@ -1,0 +1,10 @@
+private/
+data/
+functions/
+server.js
+package.json
+.env
+.env.*
+.gitignore
+.assetsignore
+*.skill

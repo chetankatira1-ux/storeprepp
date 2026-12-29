@@ -462,6 +462,14 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
 .sp-pay-status.is-info{background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af}
 .sp-pay-status.is-success{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46}
 .sp-pay-status.is-error{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}
+.sp-download-box{
+  display:none;margin-top:.85rem;padding:1rem;border-radius:14px;
+  background:#f5f4ff;border:1px solid #d9d5ff;text-align:center;
+}
+.sp-download-box.is-visible{display:block}
+.sp-download-title{font-weight:700;color:var(--ink);font-size:.95rem;margin-bottom:.35rem}
+.sp-download-note{font-size:.82rem;color:var(--muted);margin:0 0 .75rem}
+.sp-download-btn{width:100%;justify-content:center}
 
 /* ============================================================
    FAQ (Full-width >=48px buttons + resize-safe grid accordion)
@@ -854,6 +862,11 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
         <a class="btn btn-accent btn-lg" href="#" data-checkout-link id="sp-checkout-cta">Get StorePrep <span class="arrow" aria-hidden="true">→</span></a>
         <p class="price-terms">Secure payment via Razorpay · Instant access</p>
         <div class="sp-pay-status" id="sp-pay-status" role="status" aria-live="polite"></div>
+        <div class="sp-download-box" id="sp-download-box" aria-live="polite">
+          <div class="sp-download-title">Your skill file is ready</div>
+          <p class="sp-download-note">Payment verified. Download <code>storeprep.skill</code> below.</p>
+          <a class="btn btn-accent btn-lg sp-download-btn" id="sp-download-link" href="#" download="storeprep.skill">Download storeprep.skill <span aria-hidden="true">↓</span></a>
+        </div>
       </div>
     </div>
   </div>
@@ -1067,6 +1080,15 @@ function applyActivatedSubscriptionUI(sub) {
       sub.paymentId +
       ")."
   );
+  const dlBox = document.getElementById("sp-download-box");
+  const dlLink = document.getElementById("sp-download-link");
+  if (dlBox && dlLink && sub.downloadUrl) {
+    const resolvedUrl =
+      /^https?:\/\//i.test(sub.downloadUrl) ? sub.downloadUrl : (API_BASE || "") + sub.downloadUrl;
+    dlLink.href = resolvedUrl;
+    dlLink.setAttribute("download", "storeprep.skill");
+    dlBox.classList.add("is-visible");
+  }
 }
 
 async function restoreVerifiedSubscription() {

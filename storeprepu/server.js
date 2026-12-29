@@ -10,6 +10,9 @@ const DATA_DIR = path.join(ROOT_DIR, "data");
 const STORE_PATH = path.join(DATA_DIR, "orders.json");
 const ENV_PATH = path.join(ROOT_DIR, ".env");
 const INDEX_PATH = path.join(ROOT_DIR, "index.html");
+const SKILL_PATH = path.join(ROOT_DIR, "private", "storeprep.skill");
+const SKILL_DOWNLOAD_NAME = "storeprep.skill";
+const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 function loadEnvFile(filePath) {
   if (!fs.existsSync(filePath)) return;
@@ -166,6 +169,59 @@ function verifySubscriptionSignature(paymentId, subscriptionId, signature) {
   return crypto.timingSafeEqual(expectedBuf, actualBuf);
 }
 
+function createDownloadToken(subscriptionId, paymentId) {
+  const payload = Buffer.from(
+    JSON.stringify({
+      sub: subscriptionId,
+      pay: paymentId || "",
+      exp: Date.now() + TOKEN_TTL_MS
+    }),
+    "utf8"
+  ).toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", RAZORPAY_KEY_SECRET)
+    .update("dl:" + payload)
+    .digest("base64url");
+  return payload + "." + sig;
+}
+
+function verifyDownloadToken(token) {
+  if (!RAZORPAY_KEY_SECRET || !token || typeof token !== "string") return null;
+  const dot = token.indexOf(".");
+  if (dot <= 0) return null;
+  const payload = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  if (!payload || !sig) return null;
+  const expected = crypto
+    .createHmac("sha256", RAZORPAY_KEY_SECRET)
+    .update("dl:" + payload)
+    .digest("base64url");
+  const expectedBuf = Buffer.from(expected, "utf8");
+  const actualBuf = Buffer.from(sig, "utf8");
+  if (expectedBuf.length !== actualBuf.length) return null;
+  if (!crypto.timingSafeEqual(expectedBuf, actualBuf)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (!parsed || !parsed.sub || !parsed.exp || Date.now() > Number(parsed.exp)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function withDownloadUrl(subscription) {
+  if (!subscription || subscription.status !== "active" || !subscription.subscriptionId) {
+    return subscription;
+  }
+  const token = createDownloadToken(subscription.subscriptionId, subscription.paymentId || "");
+  return {
+    ...subscription,
+    downloadUrl: "/api/download-skill?token=" + encodeURIComponent(token)
+  };
+}
+
 async function razorpayRequest(method, apiPath, payload) {
   const auth = Buffer.from(RAZORPAY_KEY_ID + ":" + RAZORPAY_KEY_SECRET).toString("base64");
   const options = {
@@ -252,9 +308,39 @@ async function handleApi(req, res, url) {
       sub = Object.values(store.subscriptions).find(s => s && s.orderId === orderId) || null;
     }
     if (sub && sub.status === "active") {
-      return sendJson(req, res, 200, { active: true, subscription: sub });
+      return sendJson(req, res, 200, { active: true, subscription: withDownloadUrl(sub) });
     }
     return sendJson(req, res, 200, { active: false });
+  }
+
+  if (req.method === "GET" && url.pathname === "/api/download-skill") {
+    const token = url.searchParams.get("token") || "";
+    const claims = verifyDownloadToken(token);
+    if (!claims) {
+      return sendJson(req, res, 401, {
+        error: "Valid payment verification token required to download storeprep.skill."
+      });
+    }
+    const sub = store.subscriptions[claims.sub];
+    if (!sub || sub.status !== "active") {
+      return sendJson(req, res, 403, {
+        error: "No active verified subscription found for this download link."
+      });
+    }
+    if (!fs.existsSync(SKILL_PATH)) {
+      return sendJson(req, res, 500, {
+        error: "storeprep.skill file is missing on the server."
+      });
+    }
+    applyCorsHeaders(req, res);
+    res.writeHead(200, {
+      "Content-Type": "application/octet-stream",
+      "Content-Disposition": 'attachment; filename="' + SKILL_DOWNLOAD_NAME + '"',
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff"
+    });
+    fs.createReadStream(SKILL_PATH).pipe(res);
+    return;
   }
 
   if (
@@ -376,7 +462,7 @@ async function handleApi(req, res, url) {
     if (subscription.status === "active" && subscription.paymentId) {
       return sendJson(req, res, 200, {
         verified: true,
-        subscription
+        subscription: withDownloadUrl(subscription)
       });
     }
 
@@ -387,7 +473,7 @@ async function handleApi(req, res, url) {
 
     return sendJson(req, res, 200, {
       verified: true,
-      subscription
+      subscription: withDownloadUrl(subscription)
     });
   }
 
