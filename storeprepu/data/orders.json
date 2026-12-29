@@ -1,0 +1,47 @@
+{
+  "orders": {},
+  "subscriptions": {
+    "sub_UHTgxYECr3i0Jj": {
+      "subscriptionId": "sub_UHTgxYECr3i0Jj",
+      "razorpayPlanId": "plan_UHTfZ3dD3XMiFy",
+      "planId": "storeprep-toolkit",
+      "currency": "INR",
+      "amount": 69900,
+      "period": "monthly",
+      "interval": 1,
+      "requestKey": "smoke_test_1",
+      "status": "created",
+      "razorpayStatus": "created",
+      "mode": "test",
+      "createdAt": "2026-12-28T13:09:11.663Z"
+    },
+    "sub_UHThRfIsZjc2bC": {
+      "subscriptionId": "sub_UHThRfIsZjc2bC",
+      "razorpayPlanId": "plan_UHTfZ3dD3XMiFy",
+      "planId": "storeprep-toolkit",
+      "currency": "INR",
+      "amount": 69900,
+      "period": "monthly",
+      "interval": 1,
+      "requestKey": "req_1798460331079_c2jxsm5u",
+      "status": "created",
+      "razorpayStatus": "created",
+      "mode": "test",
+      "createdAt": "2026-12-28T13:09:39.279Z"
+    },
+    "sub_UHqf7lfE0cDxoe": {
+      "subscriptionId": "sub_UHqf7lfE0cDxoe",
+      "razorpayPlanId": "plan_UHTfZ3dD3XMiFy",
+      "planId": "storeprep-toolkit",
+      "currency": "INR",
+      "amount": 69900,
+      "period": "monthly",
+      "interval": 1,
+      "requestKey": "req_1798544236351_2m1cvbma",
+      "status": "created",
+      "razorpayStatus": "created",
+      "mode": "test",
+      "createdAt": "2026-12-29T11:37:18.971Z"
+    }
+  }
+}

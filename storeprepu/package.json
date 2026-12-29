@@ -1,0 +1,13 @@
+{
+  "name": "storeprep-landing",
+  "version": "1.0.0",
+  "private": true,
+  "description": "StorePrep landing page with Razorpay payment backend",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
