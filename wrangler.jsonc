@@ -2,6 +2,10 @@
   "name": "storeprepp",
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
+  "vars": {
+    "RAZORPAY_KEY_ID": "rzp_test_Thq4lId1YN0xW5",
+    "RAZORPAY_PLAN_ID": "plan_UIG4hUburoeiew"
+  },
   "assets": {
     "directory": "./storeprepu",
     "binding": "ASSETS",
