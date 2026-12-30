@@ -51,12 +51,13 @@ const KEY_MODE = RAZORPAY_KEY_ID.startsWith("rzp_test_")
 
 const PLANS = {
   "storeprep-toolkit": {
-    name: "StorePrep Monthly Plan",
+    name: "StorePrep One-Time Access",
     currency: "INR",
-    amount: 69900, // ₹699.00 / month
-    period: "monthly",
+    amount: 69900, // ₹699.00 one-time payment (total_count: 1)
+    period: "yearly",
     interval: 1,
-    totalCount: 120,
+    totalCount: 1,
+    billing: "one_time",
     razorpayPlanId: RAZORPAY_PLAN_ID
   }
 };
@@ -379,6 +380,7 @@ async function handleApi(req, res, url) {
       const razorpayPlanId = await ensureRazorpayPlanId(planId, plan);
       const rzpSub = await createRazorpaySubscription(razorpayPlanId, plan.totalCount, {
         planId,
+        billing: "one_time",
         requestKey: requestKey || "none"
       });
 
@@ -388,7 +390,9 @@ async function handleApi(req, res, url) {
         planId,
         currency: plan.currency,
         amount: plan.amount,
-        period: plan.period,
+        billing: "one_time",
+        period: "one_time",
+        totalCount: plan.totalCount,
         interval: plan.interval,
         requestKey,
         status: "created",
@@ -406,7 +410,9 @@ async function handleApi(req, res, url) {
         razorpayPlanId,
         amount: plan.amount,
         currency: plan.currency,
-        period: plan.period,
+        billing: "one_time",
+        period: "one_time",
+        totalCount: plan.totalCount,
         mode: KEY_MODE
       });
     } catch (err) {

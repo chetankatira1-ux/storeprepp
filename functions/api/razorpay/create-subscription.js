@@ -1,11 +1,12 @@
 const PLANS = {
   "storeprep-toolkit": {
-    name: "StorePrep Monthly Plan",
+    name: "StorePrep One-Time Access",
     currency: "INR",
-    amount: 69900, // ₹699.00 / month
-    period: "monthly",
+    amount: 69900, // ₹699.00 one-time payment (total_count: 1)
+    period: "yearly",
     interval: 1,
-    totalCount: 120
+    totalCount: 1,
+    billing: "one_time"
   }
 };
 
@@ -125,28 +126,31 @@ export async function onRequestPost({ request, env }) {
       razorpayPlanId = createdPlan.id;
     }
 
-    const rzpSub = await razorpayRequest(keyId, keySecret, "POST", "/v1/subscriptions", {
-      plan_id: razorpayPlanId,
-      total_count: plan.totalCount,
-      quantity: 1,
-      customer_notify: 1,
-      notes: {
-        planId,
-        requestKey: requestKey || "none"
-      }
-    });
+      const rzpSub = await razorpayRequest(keyId, keySecret, "POST", "/v1/subscriptions", {
+        plan_id: razorpayPlanId,
+        total_count: plan.totalCount,
+        quantity: 1,
+        customer_notify: 1,
+        notes: {
+          planId,
+          billing: "one_time",
+          requestKey: requestKey || "none"
+        }
+      });
 
-    return jsonResponse(request, {
-      id: rzpSub.id,
-      subscriptionId: rzpSub.id,
-      key: keyId,
-      keyId,
-      razorpayPlanId,
-      amount: plan.amount,
-      currency: plan.currency,
-      period: plan.period,
-      mode
-    });
+      return jsonResponse(request, {
+        id: rzpSub.id,
+        subscriptionId: rzpSub.id,
+        key: keyId,
+        keyId,
+        razorpayPlanId,
+        amount: plan.amount,
+        currency: plan.currency,
+        billing: "one_time",
+        period: "one_time",
+        totalCount: plan.totalCount,
+        mode
+      });
   } catch (err) {
     return jsonResponse(
       request,

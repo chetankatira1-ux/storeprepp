@@ -688,10 +688,10 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
       <h1 class="hero-title">Get your app ready for <span class="feature-rotator" id="feature-rotator" aria-live="polite">App Store review</span></h1>
       <p class="hero-desc">StorePrep helps you check for exposed API keys and secrets, review mobile security and privacy, and prepare app-specific store documents and launch creatives.</p>
       <div class="hero-ctas">
-        <a class="btn btn-accent btn-lg hero-buy" href="#pricing"><span class="hero-buy-main">Get StorePrep <small class="hero-buy-price" id="hero-local-price">₹699/mo</small><span class="arrow" aria-hidden="true">→</span></span></a>
+        <a class="btn btn-accent btn-lg hero-buy" href="#pricing"><span class="hero-buy-main">Get StorePrep <small class="hero-buy-price" id="hero-local-price">₹699</small><span class="arrow" aria-hidden="true">→</span></span></a>
         <a class="btn btn-ghost btn-lg" href="#features">Explore the toolkit</a>
       </div>
-      <p class="hero-microcopy">Monthly subscription · Works with Claude Skills · Cancel anytime</p>
+      <p class="hero-microcopy">One-time purchase · Works with Claude Skills · You review every result</p>
     </div>
   </div>
 </section>
@@ -842,14 +842,14 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
     <div class="section-head">
       <span class="kicker">Pricing</span>
       <h2 class="section-title">One toolkit. Your launch workflow.</h2>
-      <p class="section-sub">Monthly subscription in INR via Razorpay. StorePrep prepares materials and review prompts; you stay in control of the final checks and submissions.</p>
+      <p class="section-sub">One-time payment in INR via Razorpay. StorePrep prepares materials and review prompts; you stay in control of the final checks and submissions.</p>
     </div>
     <div class="price-wrap">
       <div class="price-card">
-        <div class="price-eyebrow">Monthly subscription</div>
+        <div class="price-eyebrow">One-time purchase</div>
         <div class="price-name">StorePrep</div>
         <div class="price-row"><span class="price" id="price-value">₹699</span></div>
-        <div class="price-once">per month · INR · cancel anytime</div>
+        <div class="price-once">one-time payment · INR · billed once</div>
         <p class="price-desc">A practical toolkit for app checks, store documents, and launch creatives.</p>
         <ul class="price-feats">
           <li><span aria-hidden="true">✓</span><span>API key and secret leak checks</span></li>
@@ -1072,11 +1072,11 @@ function applyActivatedSubscriptionUI(sub) {
   const amountLabel = "₹" + (Number(sub.amount || 69900) / 100).toFixed(0);
   showPayStatus(
     "success",
-    "Verified subscription active (" +
+    "Payment verified (" +
       sub.subscriptionId +
       ") · " +
       amountLabel +
-      "/month INR via Razorpay Test Mode (Payment " +
+      " INR one-time payment via Razorpay Test Mode (Payment " +
       sub.paymentId +
       ")."
   );
@@ -1119,7 +1119,7 @@ async function restoreVerifiedSubscription() {
   const priceEl = document.getElementById("price-value");
   if (priceEl && CONFIG.price) priceEl.textContent = CONFIG.price;
   const heroPrice = document.getElementById("hero-local-price");
-  if (heroPrice && CONFIG.price) heroPrice.textContent = CONFIG.price + "/mo";
+  if (heroPrice && CONFIG.price) heroPrice.textContent = CONFIG.price;
   const oldPrice = document.getElementById("original-price");
   if (oldPrice && CONFIG.originalPrice) oldPrice.textContent = CONFIG.originalPrice;
 
@@ -1237,7 +1237,7 @@ async function startRazorpayCheckout(event) {
       key: subData.key || subData.keyId || CONFIG.razorpayKeyId,
       subscription_id: subscriptionId,
       name: CONFIG.productName,
-      description: "StorePrep Monthly Plan (Test Mode)",
+      description: "StorePrep One-Time Access (Billed Once · Test Mode)",
       handler: async response => {
         try {
           showPayStatus("info", "Verifying subscription signature with server...");

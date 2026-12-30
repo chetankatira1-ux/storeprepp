@@ -2,12 +2,13 @@ import storeprepSkill from "./storeprepu/private/storeprep.skill";
 
 const PLANS = {
   "storeprep-toolkit": {
-    name: "StorePrep Monthly Plan",
+    name: "StorePrep One-Time Access",
     currency: "INR",
-    amount: 69900, // ₹699.00 / month
-    period: "monthly",
+    amount: 69900, // ₹699.00 one-time payment (total_count: 1)
+    period: "yearly",
     interval: 1,
-    totalCount: 120
+    totalCount: 1,
+    billing: "one_time"
   }
 };
 
@@ -237,6 +238,7 @@ async function handleApi(request, env, url) {
         customer_notify: 1,
         notes: {
           planId,
+          billing: "one_time",
           requestKey: requestKey || "none"
         }
       });
@@ -249,7 +251,9 @@ async function handleApi(request, env, url) {
         razorpayPlanId,
         amount: plan.amount,
         currency: plan.currency,
-        period: plan.period,
+        billing: "one_time",
+        period: "one_time",
+        totalCount: plan.totalCount,
         mode
       });
     } catch (err) {
@@ -336,7 +340,8 @@ async function handleApi(request, env, url) {
       planId: "storeprep-toolkit",
       currency: "INR",
       amount: 69900,
-      period: "monthly",
+      billing: "one_time",
+      period: "one_time",
       interval: 1,
       status: "active",
       razorpayStatus: rzpSub.status || "active",
@@ -380,7 +385,8 @@ async function handleApi(request, env, url) {
           planId: "storeprep-toolkit",
           currency: "INR",
           amount: 69900,
-          period: "monthly",
+          billing: "one_time",
+          period: "one_time",
           status: "active",
           razorpayStatus: rzpSub.status,
           mode,
