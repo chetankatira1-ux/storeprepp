@@ -9,17 +9,15 @@ This repository deploys as a **Cloudflare Worker with Static Assets** using `wra
 - Bundles `storeprepu/private/storeprep.skill` securely inside the Worker and serves it **only** through `GET /api/download-skill?token=...` after server-verified payment.
 
 ### Variables & Secrets (Worker Settings → Variables and Secrets)
-Add these in Cloudflare Workers and redeploy:
-- `RAZORPAY_KEY_ID` (e.g. `rzp_test_...`)
-- `RAZORPAY_KEY_SECRET` (your Razorpay key secret — mark as **Secret**)
-- `RAZORPAY_PLAN_ID` (e.g. `plan_UHTfZ3dD3XMiFy` — optional; if omitted, the Worker creates a ₹699/month INR plan automatically)
+- `RAZORPAY_KEY_ID` (`rzp_live_...`, persisted in `wrangler.jsonc` `vars`)
+- `RAZORPAY_KEY_SECRET` (mark as **Secret** in Cloudflare Dashboard — never commit)
 
-### Deployed API Routes (`worker.js` & `functions/`)
+### Deployed API Routes (`worker.js`)
 - `GET /api/health`
-- `POST /api/razorpay/create-subscription` (alias: `POST /api/create-subscription`)
-- `POST /api/razorpay/verify-payment` (returns a signed `downloadUrl`)
+- `POST /api/razorpay/create-order` (alias: `POST /api/create-order`) — creates a true one-time ₹699 INR order
+- `POST /api/razorpay/verify-payment` (verifies `order_id|payment_id` HMAC-SHA256 + confirms payment with Razorpay + returns a signed `downloadUrl`)
 - `POST /api/razorpay/payment-failed`
-- `GET /api/subscription/status?subscriptionId=...`
+- `GET /api/order/status?orderId=...` (alias: `GET /api/subscription/status?orderId=...`)
 - `GET /api/download-skill?token=...` (streams `storeprep.skill` only with a valid HMAC token)
 
 ## Local Development

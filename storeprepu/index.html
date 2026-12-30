@@ -1019,7 +1019,7 @@ const CONFIG = {
   price: "₹699",
   originalPrice: "₹1,299",
   checkoutUrl: "",
-  razorpayKeyId: "rzp_test_Thq4lId1YN0xW5",
+  razorpayKeyId: "rzp_live_TeineyUuTWeMet",
   contactEmail: "hello@StorePrep.example",
   legal: {
     privacy: "",
@@ -1038,8 +1038,8 @@ function resolveApiBase() {
   return "";
 }
 const API_BASE = resolveApiBase();
-const SUB_STORAGE_KEY = "storeprep_verified_subscription_v1";
-const REQ_STORAGE_KEY = "storeprep_checkout_request_key_v1";
+const SUB_STORAGE_KEY = "storeprep_verified_purchase_v2";
+const REQ_STORAGE_KEY = "storeprep_checkout_request_key_v2";
 
 function getCheckoutRequestKey() {
   try {
@@ -1061,30 +1061,32 @@ function showPayStatus(kind, message) {
   el.textContent = message;
 }
 
-function applyActivatedSubscriptionUI(sub) {
+function applyActivatedSubscriptionUI(purchase) {
+  const refId = purchase.orderId || purchase.subscriptionId || "Verified";
   const cta = document.getElementById("sp-checkout-cta");
   if (cta) {
-    cta.textContent = "StorePrep Active (" + (sub.subscriptionId || "Verified") + ")";
+    cta.textContent = "StorePrep Active (" + refId + ")";
     cta.setAttribute("aria-disabled", "true");
     cta.style.pointerEvents = "none";
     cta.style.opacity = "0.78";
   }
-  const amountLabel = "₹" + (Number(sub.amount || 69900) / 100).toFixed(0);
+  const amountLabel = "₹" + (Number(purchase.amount || 69900) / 100).toFixed(0);
+  const payNote = purchase.paymentId ? " (Payment " + purchase.paymentId + ")" : "";
   showPayStatus(
     "success",
     "Payment verified (" +
-      sub.subscriptionId +
+      refId +
       ") · " +
       amountLabel +
-      " INR one-time payment via Razorpay Test Mode (Payment " +
-      sub.paymentId +
-      ")."
+      " INR one-time payment via Razorpay" +
+      payNote +
+      "."
   );
   const dlBox = document.getElementById("sp-download-box");
   const dlLink = document.getElementById("sp-download-link");
-  if (dlBox && dlLink && sub.downloadUrl) {
+  if (dlBox && dlLink && purchase.downloadUrl) {
     const resolvedUrl =
-      /^https?:\/\//i.test(sub.downloadUrl) ? sub.downloadUrl : (API_BASE || "") + sub.downloadUrl;
+      /^https?:\/\//i.test(purchase.downloadUrl) ? purchase.downloadUrl : (API_BASE || "") + purchase.downloadUrl;
     dlLink.href = resolvedUrl;
     dlLink.setAttribute("download", "storeprep.skill");
     dlBox.classList.add("is-visible");
@@ -1096,15 +1098,14 @@ async function restoreVerifiedSubscription() {
     const raw = localStorage.getItem(SUB_STORAGE_KEY);
     if (!raw) return;
     const saved = JSON.parse(raw);
-    if (!saved || (!saved.orderId && !saved.subscriptionId)) return;
-    const qs = saved.subscriptionId
-      ? "subscriptionId=" + encodeURIComponent(saved.subscriptionId)
-      : "orderId=" + encodeURIComponent(saved.orderId);
-    const resp = await fetch(API_BASE + "/api/subscription/status?" + qs);
+    if (!saved || !saved.orderId) return;
+    const resp = await fetch(
+      API_BASE + "/api/order/status?orderId=" + encodeURIComponent(saved.orderId)
+    );
     const data = await resp.json().catch(() => ({}));
-    if (resp.ok && data.active && data.subscription) {
-      localStorage.setItem(SUB_STORAGE_KEY, JSON.stringify(data.subscription));
-      applyActivatedSubscriptionUI(data.subscription);
+    if (resp.ok && data.active && data.purchase) {
+      localStorage.setItem(SUB_STORAGE_KEY, JSON.stringify(data.purchase));
+      applyActivatedSubscriptionUI(data.purchase);
     } else {
       localStorage.removeItem(SUB_STORAGE_KEY);
     }
@@ -1191,7 +1192,7 @@ async function startRazorpayCheckout(event) {
 
   try {
     const existing = JSON.parse(localStorage.getItem(SUB_STORAGE_KEY) || "null");
-    if (existing && existing.status === "active" && existing.subscriptionId) {
+    if (existing && existing.status === "paid" && existing.orderId) {
       applyActivatedSubscriptionUI(existing);
       return;
     }
@@ -1208,10 +1209,10 @@ async function startRazorpayCheckout(event) {
   button.setAttribute("aria-busy", "true");
   button.style.pointerEvents = "none";
   const currency = CONFIG.currency || "INR";
-  showPayStatus("info", "Creating Razorpay test subscription (" + currency + ")...");
+  showPayStatus("info", "Creating Razorpay order (" + currency + ")...");
 
   try {
-    const subResponse = await fetch(API_BASE + "/api/razorpay/create-subscription", {
+    const orderResponse = await fetch(API_BASE + "/api/razorpay/create-order", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -1220,38 +1221,40 @@ async function startRazorpayCheckout(event) {
         requestKey: getCheckoutRequestKey()
       })
     });
-    const subData = await subResponse.json().catch(() => ({}));
-    if (subResponse.status === 409 && subData.alreadySubscribed && subData.subscription) {
-      localStorage.setItem(SUB_STORAGE_KEY, JSON.stringify(subData.subscription));
-      applyActivatedSubscriptionUI(subData.subscription);
+    const orderData = await orderResponse.json().catch(() => ({}));
+    if (orderResponse.status === 409 && orderData.alreadyPaid && orderData.purchase) {
+      localStorage.setItem(SUB_STORAGE_KEY, JSON.stringify(orderData.purchase));
+      applyActivatedSubscriptionUI(orderData.purchase);
       checkoutInFlight = false;
       button.removeAttribute("aria-busy");
       return;
     }
-    if (!subResponse.ok || !(subData.subscriptionId || subData.id)) {
-      throw new Error(subData.error || "Could not create Razorpay test subscription (HTTP " + subResponse.status + ").");
+    if (!orderResponse.ok || !(orderData.orderId || orderData.id)) {
+      throw new Error(orderData.error || "Could not create Razorpay order (HTTP " + orderResponse.status + ").");
     }
 
-    const subscriptionId = subData.subscriptionId || subData.id;
+    const orderId = orderData.orderId || orderData.id;
     const checkout = new Razorpay({
-      key: subData.key || subData.keyId || CONFIG.razorpayKeyId,
-      subscription_id: subscriptionId,
+      key: orderData.key || orderData.keyId || CONFIG.razorpayKeyId,
+      amount: orderData.amount,
+      currency: orderData.currency,
+      order_id: orderId,
       name: CONFIG.productName,
-      description: "StorePrep One-Time Access (Billed Once · Test Mode)",
+      description: "StorePrep One-Time Access (₹699 INR)",
       handler: async response => {
         try {
-          showPayStatus("info", "Verifying subscription signature with server...");
+          showPayStatus("info", "Verifying payment with server...");
           const verify = await fetch(API_BASE + "/api/razorpay/verify-payment", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(response)
           });
           const result = await verify.json().catch(() => ({}));
-          if (!verify.ok || !result.verified || !result.subscription) {
-            throw new Error(result.error || "Payment verification failed. Subscription was not activated.");
+          if (!verify.ok || !result.verified || !result.purchase) {
+            throw new Error(result.error || "Payment verification failed. Access was not unlocked.");
           }
-          localStorage.setItem(SUB_STORAGE_KEY, JSON.stringify(result.subscription));
-          applyActivatedSubscriptionUI(result.subscription);
+          localStorage.setItem(SUB_STORAGE_KEY, JSON.stringify(result.purchase));
+          applyActivatedSubscriptionUI(result.purchase);
         } catch (err) {
           showPayStatus("error", err.message || "Payment verification failed.");
         } finally {
@@ -1268,7 +1271,7 @@ async function startRazorpayCheckout(event) {
           button.removeAttribute("aria-busy");
           button.style.pointerEvents = "";
           if (!paymentFailed) {
-            showPayStatus("info", "Checkout closed before subscription authorization. No charge was recorded.");
+            showPayStatus("info", "Checkout closed before payment completion. No charge was made.");
           }
         }
       },
@@ -1280,14 +1283,14 @@ async function startRazorpayCheckout(event) {
       checkoutInFlight = false;
       button.removeAttribute("aria-busy");
       button.style.pointerEvents = "";
-      const errDesc = response?.error?.description || "Payment failed inside Razorpay test checkout.";
-      showPayStatus("error", "Payment failed: " + errDesc + " (Subscription not activated.)");
+      const errDesc = response?.error?.description || "Payment failed inside Razorpay checkout.";
+      showPayStatus("error", "Payment failed: " + errDesc);
       try {
         await fetch(API_BASE + "/api/razorpay/payment-failed", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            subscriptionId,
+            orderId,
             code: response?.error?.code || "",
             description: errDesc,
             reason: response?.error?.reason || ""
@@ -1305,7 +1308,7 @@ async function startRazorpayCheckout(event) {
       error && /Failed to fetch/i.test(error.message || "")
         ? API_BASE
           ? "Cannot reach StorePrep backend at " + API_BASE + ". Run `node server.js` in the project folder and try again."
-          : "Cannot reach the payment API at " + window.location.origin + "/api/razorpay/create-subscription. Verify the Cloudflare Pages Functions are deployed."
+          : "Cannot reach the payment API at " + window.location.origin + "/api/razorpay/create-order. Verify the Cloudflare Worker is deployed."
         : error.message || "Checkout is unavailable right now.";
     showPayStatus("error", msg);
   }

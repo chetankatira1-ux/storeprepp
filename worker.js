@@ -4,15 +4,12 @@ const PLANS = {
   "storeprep-toolkit": {
     name: "StorePrep One-Time Access",
     currency: "INR",
-    amount: 69900, // ₹699.00 one-time payment (total_count: 1)
-    period: "yearly",
-    interval: 1,
-    totalCount: 1,
+    amount: 69900, // ₹699.00 one-time payment
     billing: "one_time"
   }
 };
 
-const ACTIVE_RAZORPAY_STATUSES = new Set(["active", "authenticated", "completed", "pending"]);
+const VALID_PAYMENT_STATUSES = new Set(["captured", "authorized"]);
 const SKILL_DOWNLOAD_NAME = "storeprep.skill";
 const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
@@ -88,16 +85,16 @@ async function hmacSign(message, secret) {
   return crypto.subtle.sign("HMAC", key, encoder.encode(message));
 }
 
-async function verifySubscriptionSignature(paymentId, subscriptionId, signature, secret) {
-  const expected = toHex(await hmacSign(paymentId + "|" + subscriptionId, secret));
+async function verifyOrderSignature(orderId, paymentId, signature, secret) {
+  const expected = toHex(await hmacSign(orderId + "|" + paymentId, secret));
   return timingSafeEqual(expected, String(signature || "").trim().toLowerCase());
 }
 
-async function createDownloadToken(subscriptionId, paymentId, secret) {
+async function createDownloadToken(orderId, paymentId, secret) {
   const payload = toBase64Url(
     new TextEncoder().encode(
       JSON.stringify({
-        sub: subscriptionId,
+        ord: orderId,
         pay: paymentId || "",
         exp: Date.now() + TOKEN_TTL_MS
       })
@@ -118,7 +115,7 @@ async function verifyDownloadToken(token, secret) {
   if (!timingSafeEqual(expected, sig)) return null;
   try {
     const parsed = JSON.parse(new TextDecoder().decode(fromBase64Url(payload)));
-    if (!parsed || !parsed.sub || !parsed.exp || Date.now() > Number(parsed.exp)) {
+    if (!parsed || !parsed.ord || !parsed.exp || Date.now() > Number(parsed.exp)) {
       return null;
     }
     return parsed;
@@ -128,9 +125,14 @@ async function verifyDownloadToken(token, secret) {
 }
 
 function getKeyMode(keyId) {
-  if (keyId.startsWith("rzp_test_")) return "test";
   if (keyId.startsWith("rzp_live_")) return "live";
+  if (keyId.startsWith("rzp_test_")) return "test";
   return "unconfigured";
+}
+
+function makeReceipt() {
+  const rand = crypto.getRandomValues(new Uint8Array(4));
+  return ("sp_" + Date.now() + "_" + toHex(rand)).slice(0, 40);
 }
 
 async function razorpayRequest(keyId, keySecret, method, apiPath, payload) {
@@ -162,7 +164,6 @@ async function handleApi(request, env, url) {
 
   const keyId = String(env.RAZORPAY_KEY_ID || "").trim();
   const keySecret = String(env.RAZORPAY_KEY_SECRET || "").trim();
-  const configuredPlanId = String(env.RAZORPAY_PLAN_ID || "").trim();
   const mode = getKeyMode(keyId);
 
   if (request.method === "GET" && url.pathname === "/api/health") {
@@ -170,19 +171,16 @@ async function handleApi(request, env, url) {
       ok: true,
       runtime: "cloudflare-worker",
       mode,
-      flow: "subscriptions",
+      flow: "orders",
       hasKeyId: Boolean(keyId),
       hasKeySecret: Boolean(keySecret),
-      hasPlanId: Boolean(configuredPlanId),
-      planId: configuredPlanId || null,
       hasSkillAsset: Boolean(storeprepSkill && storeprepSkill.byteLength > 0)
     });
   }
 
   if (
     request.method === "POST" &&
-    (url.pathname === "/api/razorpay/create-subscription" ||
-      url.pathname === "/api/create-subscription")
+    (url.pathname === "/api/razorpay/create-order" || url.pathname === "/api/create-order")
   ) {
     if (!keyId || !keySecret) {
       return jsonResponse(
@@ -212,31 +210,12 @@ async function handleApi(request, env, url) {
     const requestKey = String(body.requestKey || "").slice(0, 120);
 
     try {
-      let razorpayPlanId = configuredPlanId;
-      if (!razorpayPlanId) {
-        const createdPlan = await razorpayRequest(keyId, keySecret, "POST", "/v1/plans", {
-          period: plan.period,
-          interval: plan.interval,
-          item: {
-            name: plan.name,
-            amount: plan.amount,
-            currency: plan.currency,
-            description: "StorePrep app launch toolkit subscription (" + mode + " mode)"
-          },
-          notes: {
-            product: "StorePrep",
-            planId
-          }
-        });
-        razorpayPlanId = createdPlan.id;
-      }
-
-      const rzpSub = await razorpayRequest(keyId, keySecret, "POST", "/v1/subscriptions", {
-        plan_id: razorpayPlanId,
-        total_count: plan.totalCount,
-        quantity: 1,
-        customer_notify: 1,
+      const order = await razorpayRequest(keyId, keySecret, "POST", "/v1/orders", {
+        amount: plan.amount,
+        currency: plan.currency,
+        receipt: makeReceipt(),
         notes: {
+          product: "StorePrep",
           planId,
           billing: "one_time",
           requestKey: requestKey || "none"
@@ -244,22 +223,19 @@ async function handleApi(request, env, url) {
       });
 
       return jsonResponse(request, {
-        id: rzpSub.id,
-        subscriptionId: rzpSub.id,
+        id: order.id,
+        orderId: order.id,
         key: keyId,
         keyId,
-        razorpayPlanId,
-        amount: plan.amount,
-        currency: plan.currency,
+        amount: order.amount,
+        currency: order.currency,
         billing: "one_time",
-        period: "one_time",
-        totalCount: plan.totalCount,
         mode
       });
     } catch (err) {
       return jsonResponse(
         request,
-        { error: err.message || "Could not create Razorpay subscription." },
+        { error: err.message || "Could not create Razorpay order." },
         err.statusCode || 502
       );
     }
@@ -286,65 +262,68 @@ async function handleApi(request, env, url) {
       return jsonResponse(request, { verified: false, error: "Invalid JSON body." }, 400);
     }
 
-    const subscriptionId = String(body.razorpay_subscription_id || "").trim();
+    const orderId = String(body.razorpay_order_id || "").trim();
     const paymentId = String(body.razorpay_payment_id || "").trim();
     const signature = String(body.razorpay_signature || "").trim();
 
-    if (!subscriptionId || !paymentId || !signature) {
+    if (!orderId || !paymentId || !signature) {
       return jsonResponse(
         request,
-        { verified: false, error: "Missing Razorpay subscription verification fields." },
+        { verified: false, error: "Missing Razorpay payment verification fields." },
         400
       );
     }
 
-    const valid = await verifySubscriptionSignature(paymentId, subscriptionId, signature, keySecret);
+    const valid = await verifyOrderSignature(orderId, paymentId, signature, keySecret);
     if (!valid) {
       return jsonResponse(
         request,
         {
           verified: false,
-          error: "Invalid Razorpay subscription signature. Subscription was not activated."
+          error: "Invalid Razorpay payment signature. Payment was not verified."
         },
         400
       );
     }
 
     const auth = btoa(keyId + ":" + keySecret);
-    const rzpResp = await fetch(
-      "https://api.razorpay.com/v1/subscriptions/" + encodeURIComponent(subscriptionId),
+    const payResp = await fetch(
+      "https://api.razorpay.com/v1/payments/" + encodeURIComponent(paymentId),
       { headers: { Authorization: "Basic " + auth } }
     );
-    const rzpSub = await rzpResp.json().catch(() => null);
-    if (!rzpResp.ok || !rzpSub || rzpSub.id !== subscriptionId) {
+    const payment = await payResp.json().catch(() => null);
+    const plan = PLANS["storeprep-toolkit"];
+
+    if (!payResp.ok || !payment || payment.id !== paymentId || payment.order_id !== orderId) {
       return jsonResponse(
         request,
-        { verified: false, error: "Could not confirm subscription status with Razorpay." },
+        { verified: false, error: "Could not confirm payment with Razorpay." },
         502
       );
     }
 
-    if (configuredPlanId && rzpSub.plan_id && rzpSub.plan_id !== configuredPlanId) {
+    if (
+      !VALID_PAYMENT_STATUSES.has(payment.status) ||
+      Number(payment.amount) !== plan.amount ||
+      String(payment.currency || "").toUpperCase() !== plan.currency
+    ) {
       return jsonResponse(
         request,
-        { verified: false, error: "Subscription plan does not match StorePrep plan." },
+        { verified: false, error: "Payment status or amount does not match StorePrep order." },
         400
       );
     }
 
-    const token = await createDownloadToken(rzpSub.id, paymentId, keySecret);
-    const subscription = {
-      subscriptionId: rzpSub.id,
-      razorpayPlanId: rzpSub.plan_id || configuredPlanId || null,
+    const token = await createDownloadToken(orderId, paymentId, keySecret);
+    const purchase = {
+      orderId,
       paymentId,
       planId: "storeprep-toolkit",
-      currency: "INR",
-      amount: 69900,
+      currency: payment.currency,
+      amount: payment.amount,
       billing: "one_time",
-      period: "one_time",
-      interval: 1,
-      status: "active",
-      razorpayStatus: rzpSub.status || "active",
+      status: "paid",
+      razorpayStatus: payment.status,
       mode,
       verifiedAt: new Date().toISOString(),
       downloadUrl: "/api/download-skill?token=" + encodeURIComponent(token)
@@ -352,43 +331,49 @@ async function handleApi(request, env, url) {
 
     return jsonResponse(request, {
       verified: true,
-      subscription
+      purchase
     });
   }
 
-  if (request.method === "GET" && url.pathname === "/api/subscription/status") {
-    const subscriptionId = String(url.searchParams.get("subscriptionId") || "").trim();
-    if (!subscriptionId || !keyId || !keySecret) {
+  if (
+    request.method === "GET" &&
+    (url.pathname === "/api/order/status" || url.pathname === "/api/subscription/status")
+  ) {
+    const orderId = String(url.searchParams.get("orderId") || "").trim();
+    if (!orderId || !keyId || !keySecret) {
       return jsonResponse(request, { active: false });
     }
 
     try {
       const auth = btoa(keyId + ":" + keySecret);
       const resp = await fetch(
-        "https://api.razorpay.com/v1/subscriptions/" + encodeURIComponent(subscriptionId),
+        "https://api.razorpay.com/v1/orders/" + encodeURIComponent(orderId),
         { headers: { Authorization: "Basic " + auth } }
       );
       if (!resp.ok) {
         return jsonResponse(request, { active: false });
       }
-      const rzpSub = await resp.json().catch(() => null);
-      if (!rzpSub || !ACTIVE_RAZORPAY_STATUSES.has(rzpSub.status)) {
+      const order = await resp.json().catch(() => null);
+      const plan = PLANS["storeprep-toolkit"];
+      if (
+        !order ||
+        order.status !== "paid" ||
+        Number(order.amount) !== plan.amount ||
+        String(order.currency || "").toUpperCase() !== plan.currency
+      ) {
         return jsonResponse(request, { active: false });
       }
 
-      const token = await createDownloadToken(rzpSub.id, "", keySecret);
+      const token = await createDownloadToken(order.id, "", keySecret);
       return jsonResponse(request, {
         active: true,
-        subscription: {
-          subscriptionId: rzpSub.id,
-          razorpayPlanId: rzpSub.plan_id || null,
+        purchase: {
+          orderId: order.id,
           planId: "storeprep-toolkit",
-          currency: "INR",
-          amount: 69900,
+          currency: order.currency,
+          amount: order.amount,
           billing: "one_time",
-          period: "one_time",
-          status: "active",
-          razorpayStatus: rzpSub.status,
+          status: "paid",
           mode,
           downloadUrl: "/api/download-skill?token=" + encodeURIComponent(token)
         }
